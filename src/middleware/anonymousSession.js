@@ -47,44 +47,82 @@ function anonymousSession(req, res, next) {
     next(e);
   }
 }
-/** Reject cross-origin browser writes. Cookie uses SameSite, too. */
+/**
+ * Protect cookie-authenticated writes against cross-origin browser requests.
+ * On Render, the proxy's upstream Host header may not equal the public URL.
+ * PUBLIC_ORIGIN is the explicit canonical browser origin (scheme + host).
+ * No wildcard, suffix matching, or client-provided proxy headers are trusted.
+ */
+function configuredOrigin() {
+  const raw = process.env.PUBLIC_ORIGIN;
+  if (!raw) return null;
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error("PUBLIC_ORIGIN must be an absolute http(s) origin URL.");
+  }
+  if (
+    !["http:", "https:"].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    url.pathname !== "/" ||
+    url.search ||
+    url.hash
+  ) {
+    throw new Error(
+      "PUBLIC_ORIGIN must contain only scheme and hostname (and optional port).",
+    );
+  }
+  if (process.env.NODE_ENV === "production" && url.protocol !== "https:") {
+    throw new Error("PUBLIC_ORIGIN must use HTTPS in production.");
+  }
+  return url.origin;
+}
 function sameOriginWrites(req, res, next) {
   if (!["POST", "PATCH", "PUT", "DELETE"].includes(req.method)) return next();
   const origin = req.headers.origin;
-  // Browsers send Origin for JSON fetch writes. Allow non-browser requests for API testing.
-  if (!origin) return next();
-  let provided;
+  if (!origin) return next(); // Non-browser API clients; no browser cookies to attach automatically.
+  let incoming;
   try {
-    provided = new URL(origin);
+    incoming = new URL(origin);
+    if (
+      incoming.origin !== origin ||
+      !["https:", "http:"].includes(incoming.protocol)
+    )
+      throw new Error("invalid");
   } catch {
-    return res.status(403).json({
-      error: {
-        code: "INVALID_ORIGIN",
-        message: "Request origin not allowed.",
-      },
-    });
+    return res
+      .status(403)
+      .json({
+        error: {
+          code: "INVALID_ORIGIN",
+          message: "Request origin not allowed.",
+        },
+      });
   }
-  if (
-    !["https:", "http:"].includes(provided.protocol) ||
-    provided.host !== req.get("host")
-  ) {
-    return res.status(403).json({
-      error: {
-        code: "INVALID_ORIGIN",
-        message: "Request origin not allowed.",
-      },
-    });
+  let expected;
+  try {
+    expected = configuredOrigin();
+    if (!expected) {
+      // Development fallback for localhost, when no public origin is configured.
+      const scheme = process.env.NODE_ENV === "production" ? "https:" : "http:";
+      const host = req.get("host");
+      expected = new URL(`${scheme}//${host}`).origin;
+    }
+  } catch (err) {
+    return next(err);
   }
-  // On Render the browser uses HTTPS while the internal upstream may be HTTP.
-  const expectedScheme =
-    process.env.NODE_ENV === "production" ? "https:" : "http:";
-  if (provided.protocol !== expectedScheme)
-    return res.status(403).json({
-      error: {
-        code: "INVALID_ORIGIN",
-        message: "Request origin not allowed.",
-      },
-    });
+  if (incoming.origin !== expected) {
+    return res
+      .status(403)
+      .json({
+        error: {
+          code: "INVALID_ORIGIN",
+          message: "Request origin not allowed.",
+        },
+      });
+  }
   next();
 }
 module.exports = {
@@ -95,4 +133,5 @@ module.exports = {
   issueCookie,
   COOKIE_NAME,
   getSecret,
+  configuredOrigin,
 };
