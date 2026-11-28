@@ -1,0 +1,16 @@
+const path=require('path');
+const express=require('express');
+const helmet=require('helmet');
+const rateLimit=require('express-rate-limit');
+const {notFound,errorHandler}=require('./src/middleware/error');
+const app=express();
+app.disable('x-powered-by');
+app.use(helmet({contentSecurityPolicy:{directives:{defaultSrc:["'self'"],scriptSrc:["'self'"],styleSrc:["'self'","'unsafe-inline'"],imgSrc:["'self'",'data:'],connectSrc:["'self'"],fontSrc:["'self'"],objectSrc:["'none'"],frameAncestors:["'none'"]}}}));
+app.use(express.json({limit:'32kb'}));
+app.use('/api',rateLimit({windowMs:15*60*1000,limit:300,standardHeaders:'draft-7',legacyHeaders:false,message:{error:{code:'RATE_LIMITED',message:'Too many requests. Try again later.'}}}));
+app.use('/api/v1',require('./src/routes/api'));
+app.use('/api',notFound);
+app.use(express.static(path.join(__dirname,'public'),{index:'index.html'}));
+app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'public','index.html')));
+app.use(errorHandler);
+module.exports=app;
