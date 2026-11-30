@@ -10,9 +10,22 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
+    <style>
+      html.spa-booting .page {
+        display: none !important;
+      }
+    </style>
+    <script>
+      document.documentElement.classList.add("spa-booting");
+    </script>
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body class="wattvision stitch-ui dark">
+    <noscript
+      ><p style="padding: 24px">
+        SpendLog requires JavaScript to display your expenses.
+      </p></noscript
+    >
     <div class="shell">
       <aside id="sidebar" class="sidebar">
         <div class="brand">

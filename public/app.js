@@ -152,6 +152,57 @@ let activePage = "dashboard",
   editId = null,
   deleteId = null,
   reportBounds = [monthStart(today()), today()];
+// Report selections are UI-only and scoped to this browser tab.
+const REPORT_STORAGE_KEY = "spendlog-report-selection-v1";
+let activePreset = "this";
+function isValidDateValue(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+    return false;
+  const parsed = new Date(value + "T00:00:00Z");
+  return (
+    !Number.isNaN(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === value
+  );
+}
+function saveReportSelection() {
+  try {
+    sessionStorage.setItem(
+      REPORT_STORAGE_KEY,
+      JSON.stringify({
+        report: activeReport,
+        bounds: reportBounds,
+        preset: activePreset,
+      }),
+    );
+  } catch {
+    /* Private browsing may disallow storage; reports still work. */
+  }
+}
+function restoreReportSelection() {
+  try {
+    const saved = JSON.parse(
+      sessionStorage.getItem(REPORT_STORAGE_KEY) || "null",
+    );
+    if (!saved || !["category", "daily", "monthly"].includes(saved.report))
+      return;
+    if (!Array.isArray(saved.bounds) || saved.bounds.length !== 2) return;
+    const [start, end] = saved.bounds;
+    const bothBlank = start === "" && end === "";
+    if (
+      !bothBlank &&
+      (!isValidDateValue(start) || !isValidDateValue(end) || start > end)
+    )
+      return;
+    if (!["this", "last", "seven", "all", "custom"].includes(saved.preset))
+      return;
+    activeReport = saved.report;
+    reportBounds = [start, end];
+    activePreset = saved.preset;
+  } catch {
+    /* Invalid or unavailable storage: use defaults. */
+  }
+}
+restoreReportSelection();
 let expensePage = 1,
   currentExpenses = [],
   totalExpenses = 0,
@@ -307,6 +358,31 @@ $("screenOverlay").onclick = () => {
   $("screenOverlay").classList.remove("show");
   $("mobileMenu").setAttribute("aria-expanded", "false");
 };
+// On mobile, keep the navigation reachable without occupying the full scroll view.
+let lastScrollPosition = window.scrollY;
+window.addEventListener(
+  "scroll",
+  () => {
+    const current = window.scrollY;
+    const bar = document.querySelector(".topbar");
+    if (
+      window.innerWidth > 800 ||
+      current < 80 ||
+      $("sidebar").classList.contains("open") ||
+      bar.contains(document.activeElement)
+    ) {
+      bar.classList.remove("menu-hidden");
+    } else if (current > lastScrollPosition + 6) {
+      bar.classList.add("menu-hidden");
+    } else if (current < lastScrollPosition - 6) {
+      bar.classList.remove("menu-hidden");
+    }
+    if (Math.abs(current - lastScrollPosition) > 6 || current < 80) {
+      lastScrollPosition = current;
+    }
+  },
+  { passive: true },
+);
 const savedTheme = localStorage.getItem("spendlog-option-c-theme");
 if (savedTheme === "light") document.body.classList.remove("dark");
 else document.body.classList.add("dark");
@@ -491,6 +567,11 @@ async function loadExpenses() {
       $("expenseCategory").value === "all" ? "" : $("expenseCategory").value,
     sort: $("expenseSort").value,
   });
+  if (activePage === "expenses") {
+    $("recordCount").textContent = "Loading…";
+    $("expenseRows").innerHTML =
+      '<tr><td colspan="5"><div class="expense-loading" role="status" aria-live="polite"><span class="expense-spinner" aria-hidden="true"></span> Loading your expenses…</div></td></tr>';
+  }
   try {
     const body = await api("/expenses?" + params);
     if (revision !== expenseRevision || activePage !== "expenses") return;
@@ -562,6 +643,11 @@ async function loadExpenses() {
       .forEach((b) => (b.onclick = () => openDelete(b.dataset.delete)));
     renderPager(body.pagination);
   } catch (e) {
+    if (revision !== expenseRevision || activePage !== "expenses") return;
+    $("recordCount").textContent = "Unable to load";
+    $("expenseRows").innerHTML =
+      '<tr><td colspan="5"><div class="empty-state table-empty" role="alert"><strong>Could not load expenses</strong><p>Your records were not deleted. Check your connection and retry.</p><button type="button" class="button secondary" id="retryExpenses">Try Again</button></div></td></tr>';
+    $("retryExpenses").onclick = loadExpenses;
     notify(e.message);
   }
 }
@@ -717,6 +803,8 @@ function setPreset(which) {
     to = now;
   }
   reportBounds = [from, to];
+  activePreset = which;
+  saveReportSelection();
   $("reportStart").value = from;
   $("reportEnd").value = to;
   document
@@ -732,6 +820,7 @@ document.querySelectorAll("[data-report]").forEach(
   (b) =>
     (b.onclick = () => {
       activeReport = b.dataset.report;
+      saveReportSelection();
       document.querySelectorAll("[data-report]").forEach((x) => {
         x.classList.toggle("active", x === b);
         x.setAttribute("aria-selected", String(x === b));
@@ -749,6 +838,8 @@ $("applyDates").onclick = () => {
     );
   clearMessage("dateError");
   reportBounds = [s, e];
+  activePreset = "custom";
+  saveReportSelection();
   document
     .querySelectorAll("[data-preset]")
     .forEach((b) => b.classList.remove("active"));
@@ -885,10 +976,24 @@ async function refreshVisible() {
 // Ensure the initial browser cookie exists BEFORE concurrent expense/report requests.
 $("reportStart").value = reportBounds[0];
 $("reportEnd").value = reportBounds[1];
-document.querySelector('[data-preset="this"]')?.classList.add("active");
+document.querySelectorAll("[data-preset]").forEach((button) => {
+  button.classList.toggle("active", button.dataset.preset === activePreset);
+});
+document.querySelectorAll("[data-report]").forEach((button) => {
+  const selected = button.dataset.report === activeReport;
+  button.classList.toggle("active", selected);
+  button.setAttribute("aria-selected", String(selected));
+});
 // Restore the selected screen immediately, even while session initialization runs.
 // Data requests must wait for the browser's anonymous session to be established.
 go(pageFromHash());
+if (activePage === "expenses") {
+  $("recordCount").textContent = "Loading…";
+  $("expenseRows").innerHTML =
+    '<tr><td colspan="5"><div class="expense-loading" role="status">Preparing your expense space…</div></td></tr>';
+}
+// Initial content is now the intended URL page; reveal it without Dashboard flash.
+document.documentElement.classList.remove("spa-booting");
 (async () => {
   try {
     await api("/session");
@@ -896,6 +1001,11 @@ go(pageFromHash());
     // The user may have navigated while initialization was in progress.
     await refreshVisible();
   } catch (e) {
+    if (activePage === "expenses") {
+      $("recordCount").textContent = "Connection error";
+      $("expenseRows").innerHTML =
+        '<tr><td colspan="5"><div class="empty-state table-empty" role="alert"><strong>Could not connect</strong><p>Your saved expenses were not changed. Reload to try again.</p></div></td></tr>';
+    }
     notify("Could not initialize this browser’s expense space: " + e.message);
   }
 })();
