@@ -3023,3 +3023,162 @@ body.stitch-ui .report-visual.is-compact .table-scroller {
     padding: 8px 0 12px;
   }
 }
+
+/* Report chart refinement — consistent columns and a top-aligned summary table.
+   Overrides the previous sparse horizontal chart without changing report data. */
+body.stitch-ui .report-visual.is-period {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(350px, 1fr);
+  align-items: start;
+  gap: 26px;
+  padding-top: 8px;
+}
+body.stitch-ui .report-visual.is-period #reportVisualization {
+  min-width: 0;
+  width: 100%;
+}
+body.stitch-ui .report-visual.is-period .table-scroller {
+  align-self: start;
+  min-width: 0;
+  margin-top: 0;
+}
+body.stitch-ui .report-visual.is-period .table-scroller table {
+  min-width: 350px;
+}
+body.stitch-ui .report-visual.is-period .report-chart {
+  height: 225px;
+  min-width: 0;
+  width: 100%;
+  padding: 12px 10px 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-around;
+  gap: 16px;
+  overflow-x: auto;
+}
+body.stitch-ui .report-visual.is-period .report-chart .bar-col {
+  flex: 0 0 74px;
+  min-width: 60px;
+  max-width: 86px;
+  gap: 8px;
+}
+body.stitch-ui .report-visual.is-period .report-chart .bar-col .bar {
+  width: 54px;
+  max-width: 80%;
+}
+body.stitch-ui .report-visual.is-period .report-chart .bar-date {
+  font-size: 11px;
+  color: var(--muted);
+}
+body.stitch-ui .report-visual.is-period .report-chart .bar-value {
+  font-size: 11px;
+  color: var(--text);
+}
+body.stitch-ui .report-visual.is-period .report-chart-sparse {
+  justify-content: center;
+  gap: 36px;
+}
+@media (max-width: 1080px) {
+  body.stitch-ui .report-visual.is-period {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  body.stitch-ui .report-visual.is-period .report-chart {
+    max-width: 720px;
+    margin-inline: auto;
+  }
+  body.stitch-ui .report-visual.is-period .table-scroller table {
+    min-width: 400px;
+  }
+}
+@media (max-width: 580px) {
+  body.stitch-ui .report-visual.is-period .report-chart {
+    height: 205px;
+    padding-inline: 4px;
+    gap: 8px;
+  }
+  body.stitch-ui .report-visual.is-period .report-chart .bar-col {
+    flex-basis: 64px;
+  }
+  body.stitch-ui .report-visual.is-period .report-chart .bar-col .bar {
+    width: 46px;
+  }
+}
+
+/* Final report presentation correction (2026-11-30).
+   CSS only: period charts keep their existing data, chart engine and table markup.
+   Earlier rules limited columns to 54px; these scoped rules supersede that limit. */
+@media (min-width: 1081px) {
+  body.stitch-ui .report-visual.is-period {
+    grid-template-columns: minmax(0, 0.95fr) minmax(350px, 1.05fr);
+    gap: 22px;
+    align-items: start;
+  }
+  body.stitch-ui .report-visual.is-period .table-scroller {
+    align-self: start;
+    margin-top: 0;
+  }
+}
+body.stitch-ui .report-visual.is-period .report-chart {
+  height: 195px;
+  padding: 8px 10px 0;
+  justify-content: space-evenly;
+  gap: 12px;
+}
+body.stitch-ui .report-visual.is-period .report-chart .bar-col {
+  flex: 0 0 94px;
+  min-width: 70px;
+  max-width: 112px;
+  gap: 6px;
+}
+body.stitch-ui .report-visual.is-period .report-chart .bar-col .bar {
+  width: 72px;
+  max-width: 100%;
+}
+/* When a report has one or two periods, give the columns extra presence,
+   but do not stretch them to fill the entire chart width. */
+body.stitch-ui .report-visual.is-period .report-chart-sparse {
+  justify-content: center;
+  gap: clamp(28px, 7vw, 80px);
+}
+body.stitch-ui .report-visual.is-period .report-chart-sparse .bar-col {
+  flex-basis: 112px;
+  max-width: 120px;
+}
+body.stitch-ui .report-visual.is-period .report-chart-sparse .bar-col .bar {
+  width: 92px;
+}
+body.stitch-ui .report-visual.is-period .report-chart .bar-value,
+body.stitch-ui .report-visual.is-period .report-chart .bar-date {
+  line-height: 1.35;
+}
+@media (max-width: 1080px) {
+  body.stitch-ui .report-visual.is-period {
+    gap: 12px;
+  }
+  body.stitch-ui .report-visual.is-period .report-chart {
+    height: 190px;
+  }
+}
+@media (max-width: 580px) {
+  body.stitch-ui .report-visual.is-period .report-chart {
+    height: 175px;
+    padding-inline: 4px;
+    gap: 8px;
+  }
+  body.stitch-ui .report-visual.is-period .report-chart .bar-col {
+    flex: 0 0 65px;
+    min-width: 56px;
+    max-width: 74px;
+  }
+  body.stitch-ui .report-visual.is-period .report-chart .bar-col .bar {
+    width: 46px;
+  }
+  body.stitch-ui .report-visual.is-period .report-chart-sparse .bar-col {
+    flex-basis: 78px;
+    max-width: 82px;
+  }
+  body.stitch-ui .report-visual.is-period .report-chart-sparse .bar-col .bar {
+    width: 58px;
+  }
+}
