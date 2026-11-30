@@ -270,10 +270,26 @@ function go(page) {
   if (page === "reports") loadReport();
   if (page === "dashboard") loadDashboard();
 }
+// Keep SPA navigation in the URL so refresh and Back/Forward restore the page.
+const VALID_PAGES = new Set(["dashboard", "expenses", "reports", "about"]);
+function pageFromHash() {
+  const candidate = decodeURIComponent(
+    window.location.hash.slice(1),
+  ).toLowerCase();
+  return VALID_PAGES.has(candidate) ? candidate : "dashboard";
+}
+function navigate(page) {
+  if (!VALID_PAGES.has(page)) return;
+  if (window.location.hash !== "#" + page) window.location.hash = page;
+  else go(page); // Re-selecting the current page should still refresh its data.
+}
+window.addEventListener("hashchange", () => go(pageFromHash()));
 document
   .querySelectorAll("[data-nav],[data-go]")
   .forEach((el) =>
-    el.addEventListener("click", () => go(el.dataset.nav || el.dataset.go)),
+    el.addEventListener("click", () =>
+      navigate(el.dataset.nav || el.dataset.go),
+    ),
   );
 $("mobileMenu").onclick = () => {
   $("sidebar").classList.add("open");
@@ -867,7 +883,7 @@ document.querySelector('[data-preset="this"]')?.classList.add("active");
 (async () => {
   try {
     await api("/session");
-    go("dashboard");
+    go(pageFromHash());
   } catch (e) {
     notify("Could not initialize this browser’s expense space: " + e.message);
   }
