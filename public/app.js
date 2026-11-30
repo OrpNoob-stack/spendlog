@@ -253,6 +253,7 @@ function donut(el, groups, total) {
   });
   el.style.background = "conic-gradient(" + parts.join(",") + ")";
 }
+let sessionReady = false;
 function go(page) {
   activePage = page;
   document
@@ -266,16 +267,21 @@ function go(page) {
   $("screenOverlay").classList.remove("show");
   $("mobileMenu").setAttribute("aria-expanded", "false");
   window.scrollTo(0, 0);
-  if (page === "expenses") loadExpenses();
-  if (page === "reports") loadReport();
-  if (page === "dashboard") loadDashboard();
+  if (sessionReady) {
+    if (page === "expenses") loadExpenses();
+    if (page === "reports") loadReport();
+    if (page === "dashboard") loadDashboard();
+  }
 }
 // Keep SPA navigation in the URL so refresh and Back/Forward restore the page.
 const VALID_PAGES = new Set(["dashboard", "expenses", "reports", "about"]);
 function pageFromHash() {
-  const candidate = decodeURIComponent(
-    window.location.hash.slice(1),
-  ).toLowerCase();
+  let candidate;
+  try {
+    candidate = decodeURIComponent(window.location.hash.slice(1)).toLowerCase();
+  } catch {
+    return "dashboard";
+  }
   return VALID_PAGES.has(candidate) ? candidate : "dashboard";
 }
 function navigate(page) {
@@ -880,10 +886,15 @@ async function refreshVisible() {
 $("reportStart").value = reportBounds[0];
 $("reportEnd").value = reportBounds[1];
 document.querySelector('[data-preset="this"]')?.classList.add("active");
+// Restore the selected screen immediately, even while session initialization runs.
+// Data requests must wait for the browser's anonymous session to be established.
+go(pageFromHash());
 (async () => {
   try {
     await api("/session");
-    go(pageFromHash());
+    sessionReady = true;
+    // The user may have navigated while initialization was in progress.
+    await refreshVisible();
   } catch (e) {
     notify("Could not initialize this browser’s expense space: " + e.message);
   }
