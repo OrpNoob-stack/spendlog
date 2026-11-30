@@ -693,6 +693,57 @@ function renderPager(p) {
     footer.append(prev, marker, next);
   }
 }
+// Presentation-only labels; report amounts and grouping remain API-owned.
+function reportPeriodLabel(key, kind) {
+  if (kind === "daily") return fmt(key);
+  if (kind === "monthly" && /^\d{4}-(0[1-9]|1[0-2])$/.test(key)) {
+    const [year, month] = key.split("-").map(Number);
+    return new Intl.DateTimeFormat("en-US", {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(new Date(Date.UTC(year, month - 1, 1)));
+  }
+  return key;
+}
+
+// Horizontal bars provide a readable visualization for sparse date ranges.
+function compactPeriodChart(groups, kind) {
+  if (!groups.length)
+    return '<div class="empty">No expenses for this date range.</div>';
+  const max = Math.max(0, ...groups.map((entry) => entry[1]));
+  return (
+    '<div class="report-compact" role="list" aria-label="Spending by ' +
+    kind +
+    '">' +
+    groups
+      .map(([key, amount]) => {
+        const label = escapeText(reportPeriodLabel(key, kind));
+        const value = escapeText(money(amount));
+        const width =
+          max > 0 ? Math.max(0, Math.min(100, (amount / max) * 100)) : 0;
+        return (
+          '<div class="report-compact-item" role="listitem">' +
+          '<div class="report-compact-label"><span>' +
+          label +
+          "</span><strong>" +
+          value +
+          "</strong></div>" +
+          '<div class="report-compact-track" role="img" aria-label="' +
+          label +
+          ": " +
+          value +
+          '">' +
+          '<div class="report-compact-fill" style="width:' +
+          width.toFixed(2) +
+          '%"></div></div></div>'
+        );
+      })
+      .join("") +
+    "</div>"
+  );
+}
+
 function barChart(groups) {
   if (!groups.length)
     return '<div class="empty">No expenses for this date range.</div>';
@@ -769,9 +820,7 @@ async function loadReport() {
               "<tr><td>" +
               (kind === "category"
                 ? badge(cat(key))
-                : kind === "daily"
-                  ? fmt(key)
-                  : escapeText(key)) +
+                : escapeText(reportPeriodLabel(key, kind))) +
               '</td><td class="amount">' +
               money(value) +
               "</td>" +
@@ -784,8 +833,13 @@ async function loadReport() {
           )
           .join("")
       : '<tr><td colspan="3" class="empty">No expenses in the selected period.</td></tr>';
+    const reportVisual = document.querySelector(".report-visual");
+    reportVisual.classList.toggle(
+      "is-compact",
+      kind !== "category" && groups.length > 0 && groups.length <= 2,
+    );
     if (!d.transactionCount) {
-      document.querySelector(".report-visual").classList.add("report-is-empty");
+      reportVisual.classList.add("report-is-empty");
       $("reportVisualization").innerHTML =
         '<div class="empty-state report-empty">' +
         icon("chart-pie") +
@@ -802,7 +856,12 @@ async function loadReport() {
           compact(d.total) +
           "</strong><span>Total spending</span></div></div>";
         donut($("reportDonut"), groups, d.total);
-      } else $("reportVisualization").innerHTML = barChart(groups);
+      } else {
+        $("reportVisualization").innerHTML =
+          groups.length <= 2
+            ? compactPeriodChart(groups, kind)
+            : barChart(groups);
+      }
     }
     if (revision === reportRevision && activePage === "reports") {
       $("reports").classList.remove("data-loading", "data-error");

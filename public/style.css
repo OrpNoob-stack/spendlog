@@ -2841,3 +2841,185 @@ body.stitch-ui #reports.data-loading::before {
 body.stitch-ui .page.data-error::before {
   content: "Could not load your data. Check your connection and refresh to try again.";
 }
+
+/* SpendLog — Option C Project Credits (six contributors) */
+body.stitch-ui .project-credits {
+  padding: 22px;
+  margin-bottom: 10px;
+}
+.project-credits-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 15px;
+}
+.project-credits-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.project-credits-heading .ic {
+  color: var(--accent-dark);
+  width: 21px;
+  height: 21px;
+}
+.project-credits-heading h2 {
+  font-size: 17px;
+  line-height: 1.3;
+  font-weight: 650;
+  margin: 0;
+}
+.project-credits-version {
+  font-size: 11px;
+  color: var(--accent-dark);
+  font-weight: 650;
+  letter-spacing: 0.45px;
+}
+.project-credits-panel {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 19px;
+}
+.project-credits-label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--accent-dark);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.95px;
+  margin-bottom: 13px;
+}
+.project-credits-label .ic {
+  width: 17px;
+  height: 17px;
+}
+.project-credits-list {
+  display: grid;
+  gap: 0;
+}
+.project-contributor {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) minmax(155px, 0.7fr);
+  align-items: center;
+  gap: 12px;
+  padding: 11px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.project-contributor:last-child {
+  border-bottom: 0;
+}
+.contributor-number {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  color: var(--accent-dark);
+}
+.contributor-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.contributor-role {
+  font-size: 12px;
+  color: var(--muted);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.project-credits-footer {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+  margin-top: 13px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.project-credits-footer .ic {
+  width: 17px;
+  height: 17px;
+  color: var(--accent-dark);
+}
+@media (max-width: 580px) {
+  body.stitch-ui .project-credits {
+    padding: 17px;
+  }
+  .project-credits-panel {
+    padding: 14px;
+  }
+  .project-contributor {
+    grid-template-columns: 25px minmax(0, 1fr);
+    gap: 5px 9px;
+  }
+  .contributor-role {
+    grid-column: 2;
+    text-align: left;
+  }
+}
+
+/* Sparse Daily and Monthly report layouts. Category donut remains unchanged. */
+body.stitch-ui .report-visual.is-compact {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  align-items: stretch;
+}
+body.stitch-ui .report-visual.is-compact #reportVisualization {
+  width: 100%;
+  min-width: 0;
+}
+.report-compact {
+  display: grid;
+  gap: 20px;
+  width: 100%;
+  max-width: 850px;
+  padding: 12px 4px 18px;
+}
+.report-compact-item {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+}
+.report-compact-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  min-width: 0;
+}
+.report-compact-label span {
+  overflow-wrap: anywhere;
+}
+.report-compact-label strong {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  color: var(--text);
+}
+.report-compact-track {
+  height: 12px;
+  background: var(--soft);
+  border-radius: 999px;
+  overflow: hidden;
+}
+body.stitch-ui .report-compact-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+}
+body.stitch-ui .report-visual.is-compact .table-scroller {
+  max-width: 100%;
+  min-width: 0;
+}
+@media (max-width: 580px) {
+  .report-compact {
+    gap: 16px;
+    padding: 8px 0 12px;
+  }
+}
