@@ -307,9 +307,15 @@ function donut(el, groups, total) {
 let sessionReady = false;
 function go(page) {
   activePage = page;
-  document
-    .querySelectorAll(".page")
-    .forEach((el) => el.classList.toggle("active", el.id === page));
+  document.querySelectorAll(".page").forEach((el) => {
+    const selected = el.id === page;
+    el.classList.toggle("active", selected);
+    // Keep the API-backed pages covered until their first response is ready.
+    if (selected && (page === "dashboard" || page === "reports")) {
+      el.classList.add("data-loading");
+      el.classList.remove("data-error");
+    }
+  });
   document.querySelectorAll("[data-nav]").forEach((el) => {
     el.classList.toggle("active", el.dataset.nav === page);
     el.setAttribute("aria-current", el.dataset.nav === page ? "page" : "false");
@@ -414,6 +420,8 @@ async function getAll(startDate, endDate) {
 }
 async function loadDashboard() {
   const revision = ++refreshVersion;
+  $("dashboard").classList.add("data-loading");
+  $("dashboard").classList.remove("data-error");
   const mode = $("dashboardPeriod").value;
   const now = today();
   let from = "",
@@ -539,8 +547,15 @@ async function loadDashboard() {
     if (!recent.data.length)
       $("recentList").querySelector("[data-empty-add]").onclick = () =>
         openExpense();
+    if (revision === refreshVersion && activePage === "dashboard") {
+      $("dashboard").classList.remove("data-loading", "data-error");
+    }
   } catch (e) {
-    if (revision === refreshVersion) notify(e.message);
+    if (revision === refreshVersion && activePage === "dashboard") {
+      $("dashboard").classList.remove("data-loading");
+      $("dashboard").classList.add("data-error");
+      notify(e.message);
+    }
   }
 }
 $("dashboardPeriod").onchange = loadDashboard;
@@ -700,13 +715,18 @@ function barChart(groups) {
     "</div>"
   );
 }
+let reportRevision = 0;
 async function loadReport() {
+  const revision = ++reportRevision;
+  $("reports").classList.add("data-loading");
+  $("reports").classList.remove("data-error");
   const kind = activeReport;
   const chosen = [...reportBounds];
   try {
     const d = await getAll(...chosen);
     if (
       activePage !== "reports" ||
+      revision !== reportRevision ||
       kind !== activeReport ||
       chosen.join() !== reportBounds.join()
     )
@@ -784,8 +804,15 @@ async function loadReport() {
         donut($("reportDonut"), groups, d.total);
       } else $("reportVisualization").innerHTML = barChart(groups);
     }
+    if (revision === reportRevision && activePage === "reports") {
+      $("reports").classList.remove("data-loading", "data-error");
+    }
   } catch (e) {
-    notify(e.message);
+    if (revision === reportRevision && activePage === "reports") {
+      $("reports").classList.remove("data-loading");
+      $("reports").classList.add("data-error");
+      notify(e.message);
+    }
   }
 }
 function setPreset(which) {
@@ -1001,6 +1028,10 @@ document.documentElement.classList.remove("spa-booting");
     // The user may have navigated while initialization was in progress.
     await refreshVisible();
   } catch (e) {
+    if (activePage === "dashboard" || activePage === "reports") {
+      $(activePage).classList.remove("data-loading");
+      $(activePage).classList.add("data-error");
+    }
     if (activePage === "expenses") {
       $("recordCount").textContent = "Connection error";
       $("expenseRows").innerHTML =

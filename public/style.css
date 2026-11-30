@@ -2802,3 +2802,42 @@ body.stitch-ui:not(.dark) .category-icon.others {
     transition: none;
   }
 }
+
+/* Post-audit correction: never show placeholder zero totals as saved data. */
+body.stitch-ui .page.data-loading,
+body.stitch-ui .page.data-error {
+  position: relative;
+  min-height: 260px;
+}
+body.stitch-ui .page.data-loading > *,
+body.stitch-ui .page.data-error > * {
+  visibility: hidden;
+}
+body.stitch-ui .page.data-loading::before,
+body.stitch-ui .page.data-error::before {
+  position: absolute;
+  left: 0;
+  top: 40px;
+  right: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 150px;
+  padding: 22px;
+  color: var(--muted);
+  font-size: 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+body.stitch-ui #dashboard.data-loading::before {
+  content: "Loading your spending overview…";
+}
+body.stitch-ui #reports.data-loading::before {
+  content: "Loading your reports…";
+}
+body.stitch-ui .page.data-error::before {
+  content: "Could not load your data. Check your connection and refresh to try again.";
+}
