@@ -3326,3 +3326,30 @@ body.stitch-ui
     gap: 22px;
   }
 }
+/* Center the Reports empty state */
+body.stitch-ui .report-visual.report-is-empty {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-height: 240px;
+  align-items: center;
+  justify-items: center;
+}
+
+body.stitch-ui .report-visual.report-is-empty #reportVisualization {
+  grid-column: 1 / -1;
+  display: flex;
+  width: 100%;
+  max-width: none;
+  min-height: 240px;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+body.stitch-ui .report-visual.report-is-empty .report-empty {
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  text-align: center;
+}
