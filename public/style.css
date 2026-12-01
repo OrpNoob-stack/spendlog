@@ -3105,6 +3105,43 @@ body.stitch-ui .report-visual.is-period .report-chart-sparse {
   }
 }
 
+/* --- Report visual alignment fix --- */
+.report-visual {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 22px;
+  align-items: start; /* top-align both sides */
+}
+
+/* Left visual area shared by Category / Daily / Monthly */
+#reportVisualization {
+  min-height: 240px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+}
+
+/* Keep chart/table area visually balanced */
+.report-visual .table-scroller {
+  align-self: start;
+}
+
+/* Category-only visual adjustment */
+.report-visual.category-layout #reportVisualization {
+  align-items: center;
+  min-height: 240px;
+  padding-top: 6px;
+}
+
+.report-visual.category-layout .donut {
+  margin: 0 auto;
+}
+
+/* Daily / Monthly keep the bar chart sitting lower like before */
+.report-visual.bar-layout #reportVisualization {
+  align-items: flex-end;
+}
+
 /* Final report presentation correction (2026-11-30).
    CSS only: period charts keep their existing data, chart engine and table markup.
    Earlier rules limited columns to 54px; these scoped rules supersede that limit. */
@@ -3180,5 +3217,112 @@ body.stitch-ui .report-visual.is-period .report-chart .bar-date {
   }
   body.stitch-ui .report-visual.is-period .report-chart-sparse .bar-col .bar {
     width: 58px;
+  }
+}
+
+/* Smart mobile header — preserves the existing category and report styles. */
+@media (max-width: 800px) {
+  body.stitch-ui .main > .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 18;
+    background: var(--bg);
+    padding: 10px 0;
+    margin-top: -10px;
+    border-radius: 0 0 10px 10px;
+    transition: transform 180ms ease;
+  }
+  body.stitch-ui .main > .topbar.smart-header-hidden:not(:focus-within) {
+    transform: translateY(calc(-100% - 3px));
+  }
+}
+@media (min-width: 801px) {
+  body.stitch-ui .main > .topbar.smart-header-hidden {
+    transform: none !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.stitch-ui .main > .topbar {
+    transition: none;
+  }
+}
+
+/* === Unified Reports layout: same chart/table rules for all report types ===
+   A side-by-side design requires enough INNER report-panel space (not simply
+   a desktop viewport). Narrow windows, tablets, and mobile stay stacked.
+   The donut and bar presentation rules above are intentionally preserved. */
+body.stitch-ui .report-body {
+  container-type: inline-size;
+  container-name: spendlog-report;
+}
+
+/* Default: compact window / tablet / phone: chart first, table second. */
+body.stitch-ui .report-body .report-visual,
+body.stitch-ui .report-body .report-visual.is-period,
+body.stitch-ui .report-body .report-visual.category-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  padding-top: 8px;
+  min-width: 0;
+}
+
+/* Identical table top-edge placement and cell spacing across all 3 reports. */
+body.stitch-ui .report-body .report-visual > .table-scroller {
+  align-self: start;
+  margin: 0;
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+}
+body.stitch-ui .report-body .report-visual > .table-scroller table {
+  width: 100%;
+  min-width: 340px;
+  table-layout: auto;
+}
+body.stitch-ui .report-body .report-visual > .table-scroller th,
+body.stitch-ui .report-body .report-visual > .table-scroller td {
+  padding: 11px 12px;
+  vertical-align: middle;
+}
+body.stitch-ui .report-body .report-visual.category-layout th:first-child {
+  width: 50%;
+}
+body.stitch-ui .report-body .report-visual.category-layout th:nth-child(2) {
+  width: 25%;
+}
+body.stitch-ui .report-body .report-visual.category-layout th:nth-child(3) {
+  width: 25%;
+}
+body.stitch-ui .report-body .report-visual.is-period th:first-child {
+  width: 55%;
+}
+body.stitch-ui .report-body .report-visual.is-period th:nth-child(2) {
+  width: 45%;
+}
+
+/* Charts keep their existing visualization-specific sizing. */
+body.stitch-ui .report-body .report-visual > #reportVisualization {
+  width: 100%;
+  min-width: 0;
+}
+body.stitch-ui
+  .report-body
+  .report-visual.category-layout
+  > #reportVisualization {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding-top: 6px;
+}
+
+/* Wide report panels ONLY: the approved desktop chart/table arrangement. */
+@container spendlog-report (min-width: 1180px) {
+  .report-visual,
+  .report-visual.is-period,
+  .report-visual.category-layout {
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr) !important;
+    gap: 22px;
   }
 }

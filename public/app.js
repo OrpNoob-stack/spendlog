@@ -364,31 +364,69 @@ $("screenOverlay").onclick = () => {
   $("screenOverlay").classList.remove("show");
   $("mobileMenu").setAttribute("aria-expanded", "false");
 };
-// On mobile, keep the navigation reachable without occupying the full scroll view.
-let lastScrollPosition = window.scrollY;
+// Mobile smart sticky header: one scroll controller, no new frontend assets.
+// Show while at the top, scrolling up, using the drawer, or focusing the header.
+const mobileHeader = document.querySelector(".main > .topbar");
+const mobileHeaderMedia = window.matchMedia("(max-width: 800px)");
+let lastHeaderScroll = Math.max(0, window.scrollY);
+let headerFramePending = false;
+function showMobileHeader() {
+  mobileHeader?.classList.remove("smart-header-hidden");
+}
+function updateMobileHeader() {
+  headerFramePending = false;
+  if (!mobileHeader) return;
+  const position = Math.max(0, window.scrollY);
+  const drawerOpen =
+    $("sidebar").classList.contains("open") ||
+    $("mobileMenu").getAttribute("aria-expanded") === "true";
+  const focusInside = mobileHeader.contains(document.activeElement);
+  const modalOpen = Boolean(document.querySelector(".modal-overlay.open"));
+  if (
+    !mobileHeaderMedia.matches ||
+    position <= 96 ||
+    drawerOpen ||
+    focusInside ||
+    modalOpen
+  ) {
+    showMobileHeader();
+    lastHeaderScroll = position;
+    return;
+  }
+  const movement = position - lastHeaderScroll;
+  if (movement > 12) {
+    mobileHeader.classList.add("smart-header-hidden");
+    lastHeaderScroll = position;
+  } else if (movement < -12) {
+    showMobileHeader();
+    lastHeaderScroll = position;
+  }
+}
 window.addEventListener(
   "scroll",
   () => {
-    const current = window.scrollY;
-    const bar = document.querySelector(".topbar");
-    if (
-      window.innerWidth > 800 ||
-      current < 80 ||
-      $("sidebar").classList.contains("open") ||
-      bar.contains(document.activeElement)
-    ) {
-      bar.classList.remove("menu-hidden");
-    } else if (current > lastScrollPosition + 6) {
-      bar.classList.add("menu-hidden");
-    } else if (current < lastScrollPosition - 6) {
-      bar.classList.remove("menu-hidden");
-    }
-    if (Math.abs(current - lastScrollPosition) > 6 || current < 80) {
-      lastScrollPosition = current;
-    }
+    if (headerFramePending) return;
+    headerFramePending = true;
+    requestAnimationFrame(updateMobileHeader);
   },
   { passive: true },
 );
+$("mobileMenu").addEventListener("click", showMobileHeader);
+$("screenOverlay").addEventListener("click", showMobileHeader);
+mobileHeader?.addEventListener("focusin", showMobileHeader);
+$("sidebar").addEventListener("focusin", showMobileHeader);
+window.addEventListener("hashchange", showMobileHeader);
+window.addEventListener(
+  "resize",
+  () => {
+    lastHeaderScroll = Math.max(0, window.scrollY);
+    showMobileHeader();
+  },
+  { passive: true },
+);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) showMobileHeader();
+});
 const savedTheme = localStorage.getItem("spendlog-option-c-theme");
 if (savedTheme === "light") document.body.classList.remove("dark");
 else document.body.classList.add("dark");
