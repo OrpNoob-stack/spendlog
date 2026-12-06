@@ -3326,7 +3326,9 @@ body.stitch-ui
     gap: 22px;
   }
 }
-/* Center the Reports empty state */
+
+/* Fix: Center Reports empty state across the entire panel */
+
 body.stitch-ui .report-visual.report-is-empty {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -3352,4 +3354,177 @@ body.stitch-ui .report-visual.report-is-empty .report-empty {
   max-width: 420px;
   margin: 0 auto;
   text-align: center;
+}
+
+/* ===== Stage 1–6 Enhancements ===== */
+.field textarea {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--text);
+  padding: 10px 12px;
+  min-height: 76px;
+  resize: vertical;
+  font: inherit;
+  line-height: 1.45;
+  outline: none;
+}
+body.wattvision .field textarea {
+  background: var(--soft);
+}
+.field textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px #00e5ff22;
+}
+
+/* Pagination controls (Expenses & Reports) */
+.table-footer,
+.report-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pager-controls {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pager-btn {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+.pager-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.pager-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #0b1b1e;
+}
+body.stitch-ui:not(.dark) .pager-btn.active {
+  color: #fff;
+}
+.pager-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.pager-ellipsis {
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.report-pager {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+/* Partial refresh loading overlay for Reports (keeps controls & tabs interactive) */
+body.stitch-ui #reports.data-loading::before,
+body.stitch-ui #reports.data-error::before {
+  display: none;
+}
+body.stitch-ui #reports.data-loading > *,
+body.stitch-ui #reports.data-error > * {
+  visibility: visible;
+}
+.report-body {
+  position: relative;
+}
+.report-body.is-updating {
+  opacity: 0.58;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+.report-loading-banner {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border-radius: 9px;
+  background: var(--soft);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Compact Bar Chart (compresses all bars cleanly inside card width) */
+body.stitch-ui .report-visual.is-period .report-chart {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  overflow-x: hidden;
+  padding: 12px 6px 0;
+}
+body.stitch-ui .report-visual.is-period .report-chart .bar-col {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: none;
+  gap: 6px;
+}
+body.stitch-ui .report-visual.is-period .report-chart .bar-col .bar {
+  width: 100%;
+  max-width: 38px;
+}
+body.stitch-ui .report-visual.is-period .report-chart .bar-value,
+body.stitch-ui .report-visual.is-period .report-chart .bar-date {
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  text-align: center;
+}
+
+/* Collapsible Month Rows inside Daily Report */
+.month-group-row {
+  cursor: pointer;
+  background: var(--soft);
+  font-weight: 700;
+}
+.month-group-row:hover {
+  filter: brightness(0.97);
+}
+.month-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.month-caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.16s ease;
+}
+.month-caret .ic {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+}
+.month-group-row.is-collapsed .month-caret {
+  transform: rotate(-90deg);
+}
+.month-child-row td:first-child {
+  padding-left: 34px;
+  color: var(--muted);
 }

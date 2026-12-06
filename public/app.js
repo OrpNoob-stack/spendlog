@@ -203,7 +203,33 @@ function restoreReportSelection() {
   }
 }
 restoreReportSelection();
-let expensePage = 1,
+function readUrlPage(param) {
+  const raw = new URLSearchParams(window.location.search).get(param);
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= 100000
+    ? parsed
+    : 1;
+}
+function syncUrlParams(updates) {
+  const url = new URL(window.location.href);
+  for (const [key, val] of Object.entries(updates)) {
+    if (val === null || val === undefined || val === "") {
+      url.searchParams.delete(key);
+    } else {
+      url.searchParams.set(key, String(val));
+    }
+  }
+  const next = url.pathname + url.search + url.hash;
+  if (
+    next !==
+    window.location.pathname + window.location.search + window.location.hash
+  ) {
+    history.replaceState(null, "", next);
+  }
+}
+
+let expensePage = readUrlPage("page"),
+  reportPage = readUrlPage("reportPage"),
   currentExpenses = [],
   totalExpenses = 0,
   currentReport = null,
@@ -343,10 +369,25 @@ function pageFromHash() {
 }
 function navigate(page) {
   if (!VALID_PAGES.has(page)) return;
-  if (window.location.hash !== "#" + page) window.location.hash = page;
-  else go(page); // Re-selecting the current page should still refresh its data.
+  const url = new URL(window.location.href);
+  if (page !== "expenses") url.searchParams.delete("page");
+  else url.searchParams.set("page", String(expensePage));
+  if (page !== "reports") url.searchParams.delete("reportPage");
+  else url.searchParams.set("reportPage", String(reportPage));
+  url.hash = "#" + page;
+  history.pushState(null, "", url.pathname + url.search + url.hash);
+  go(page);
 }
-window.addEventListener("hashchange", () => go(pageFromHash()));
+window.addEventListener("hashchange", () => {
+  expensePage = readUrlPage("page");
+  reportPage = readUrlPage("reportPage");
+  go(pageFromHash());
+});
+window.addEventListener("popstate", () => {
+  expensePage = readUrlPage("page");
+  reportPage = readUrlPage("reportPage");
+  go(pageFromHash());
+});
 document
   .querySelectorAll("[data-nav],[data-go]")
   .forEach((el) =>
@@ -598,15 +639,31 @@ async function loadDashboard() {
 }
 $("dashboardPeriod").onchange = loadDashboard;
 let typingTimer;
+function buildPageWindow(current, total) {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const pages = new Set([1, total, current, current - 1, current + 1]);
+  const sorted = [...pages]
+    .filter((n) => n >= 1 && n <= total)
+    .sort((a, b) => a - b);
+  const result = [];
+  for (let i = 0; i < sorted.length; i++) {
+    if (i > 0 && sorted[i] - sorted[i - 1] > 1) result.push("...");
+    result.push(sorted[i]);
+  }
+  return result;
+}
+
 $("expenseSearch").addEventListener("input", () => {
   clearTimeout(typingTimer);
   typingTimer = setTimeout(() => {
     expensePage = 1;
+    syncUrlParams({ page: 1 });
     loadExpenses();
   }, 220);
 });
 $("expenseCategory").onchange = $("expenseSort").onchange = () => {
   expensePage = 1;
+  syncUrlParams({ page: 1 });
   loadExpenses();
 };
 let expenseRevision = 0;
@@ -614,7 +671,7 @@ async function loadExpenses() {
   const revision = ++expenseRevision;
   const params = query({
     page: expensePage,
-    limit: 20,
+    limit: 10,
     search: $("expenseSearch").value.trim(),
     category:
       $("expenseCategory").value === "all" ? "" : $("expenseCategory").value,
@@ -627,6 +684,18 @@ async function loadExpenses() {
   }
   try {
     const body = await api("/expenses?" + params);
+    if (body.pagination.pages > 0 && expensePage > body.pagination.pages) {
+      expensePage = body.pagination.pages;
+      syncUrlParams({ page: expensePage });
+      return loadExpenses();
+    }
+    if (body.pagination.pages === 0 && expensePage !== 1) {
+      expensePage = 1;
+      syncUrlParams({ page: 1 });
+    } else if (activePage === "expenses") {
+      syncUrlParams({ page: expensePage });
+    }
+
     if (revision !== expenseRevision || activePage !== "expenses") return;
     currentExpenses = body.data;
     totalExpenses = body.pagination.total;
@@ -708,29 +777,67 @@ function renderPager(p) {
   const footer = document.querySelector(".table-footer");
   footer.innerHTML = "";
   const txt = document.createElement("span");
-  txt.textContent = "Your browser’s records · " + p.total + " total expenses";
+  txt.textContent =
+    "Your browser’s records · " +
+    p.total +
+    " total expenses" +
+    (p.pages > 0 ? " (Page " + p.page + " of " + p.pages + ")" : "");
   footer.append(txt);
+
   if (p.pages > 1) {
-    const prev = document.createElement("button"),
-      next = document.createElement("button");
-    prev.textContent = " Previous ";
-    next.textContent = " Next ";
-    prev.className = next.className = "preset";
-    prev.disabled = p.page === 1;
-    next.disabled = p.page >= p.pages;
+    const nav = document.createElement("div");
+    nav.className = "pager-controls";
+
+    const prev = document.createElement("button");
+    prev.type = "button";
+    prev.textContent = "Previous";
+    prev.className = "pager-btn";
+    prev.disabled = p.page <= 1;
     prev.onclick = () => {
-      expensePage--;
+      expensePage = Math.max(1, expensePage - 1);
+      syncUrlParams({ page: expensePage });
       loadExpenses();
     };
+    nav.append(prev);
+
+    for (const item of buildPageWindow(p.page, p.pages)) {
+      if (item === "...") {
+        const dots = document.createElement("span");
+        dots.className = "pager-ellipsis";
+        dots.textContent = "…";
+        nav.append(dots);
+      } else {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = String(item);
+        btn.className = "pager-btn" + (item === p.page ? " active" : "");
+        btn.setAttribute("aria-current", item === p.page ? "page" : "false");
+        btn.onclick = () => {
+          if (item === expensePage) return;
+          expensePage = item;
+          syncUrlParams({ page: expensePage });
+          loadExpenses();
+        };
+        nav.append(btn);
+      }
+    }
+
+    const next = document.createElement("button");
+    next.type = "button";
+    next.textContent = "Next";
+    next.className = "pager-btn";
+    next.disabled = p.page >= p.pages;
     next.onclick = () => {
-      expensePage++;
+      expensePage = Math.min(p.pages, expensePage + 1);
+      syncUrlParams({ page: expensePage });
       loadExpenses();
     };
-    const marker = document.createElement("span");
-    marker.textContent = " Page " + p.page + " of " + p.pages + " ";
-    footer.append(prev, marker, next);
+    nav.append(next);
+
+    footer.append(nav);
   }
 }
+
 // Presentation-only labels; report amounts and grouping remain API-owned.
 function reportPeriodLabel(key, kind) {
   if (kind === "daily") return fmt(key);
@@ -803,78 +910,243 @@ function barChart(groups, kind) {
     "</div>"
   );
 }
-let reportRevision = 0;
-async function loadReport() {
-  const revision = ++reportRevision;
-  $("reports").classList.add("data-loading");
-  $("reports").classList.remove("data-error");
+const REPORT_PAGE_SIZE = 10;
+
+function syncReportDateConstraints() {
+  const maxDate = today();
+  const startEl = $("reportStart");
+  const endEl = $("reportEnd");
+  if (!startEl || !endEl) return;
+  startEl.max = maxDate;
+  endEl.max = maxDate;
+  if (startEl.value && isValidDateValue(startEl.value)) {
+    endEl.min = startEl.value;
+    if (endEl.value && endEl.value < startEl.value) {
+      endEl.value = startEl.value;
+    }
+  } else {
+    endEl.removeAttribute("min");
+  }
+}
+
+function setReportPartialLoading(loading) {
+  const body = document.querySelector("#reports .report-body");
+  if (!body) return;
+  body.classList.toggle("is-updating", loading);
+  let banner = $("reportLoadingBanner");
+  if (loading) {
+    if (!banner) {
+      banner = document.createElement("div");
+      banner.id = "reportLoadingBanner";
+      banner.className = "report-loading-banner";
+      banner.setAttribute("role", "status");
+      banner.innerHTML =
+        '<span class="expense-spinner" aria-hidden="true"></span> Updating report data…';
+      body.prepend(banner);
+    }
+  } else if (banner) {
+    banner.remove();
+  }
+}
+
+function renderReportPager(totalRows, totalPages) {
+  const pager = $("reportPager");
+  if (!pager) return;
+  pager.innerHTML = "";
+  if (totalRows === 0 || totalPages <= 1) {
+    pager.hidden = true;
+    return;
+  }
+  pager.hidden = false;
+
+  const info = document.createElement("span");
+  info.className = "small muted";
+  info.textContent =
+    "Showing page " +
+    reportPage +
+    " of " +
+    totalPages +
+    " (" +
+    totalRows +
+    " rows)";
+  pager.append(info);
+
+  const nav = document.createElement("div");
+  nav.className = "pager-controls";
+
+  const prev = document.createElement("button");
+  prev.type = "button";
+  prev.textContent = "Previous";
+  prev.className = "pager-btn";
+  prev.disabled = reportPage <= 1;
+  prev.onclick = () => {
+    reportPage = Math.max(1, reportPage - 1);
+    syncUrlParams({ reportPage });
+    renderReportView();
+  };
+  nav.append(prev);
+
+  for (const item of buildPageWindow(reportPage, totalPages)) {
+    if (item === "...") {
+      const dots = document.createElement("span");
+      dots.className = "pager-ellipsis";
+      dots.textContent = "…";
+      nav.append(dots);
+    } else {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = String(item);
+      btn.className = "pager-btn" + (item === reportPage ? " active" : "");
+      btn.setAttribute("aria-current", item === reportPage ? "page" : "false");
+      btn.onclick = () => {
+        if (item === reportPage) return;
+        reportPage = item;
+        syncUrlParams({ reportPage });
+        renderReportView();
+      };
+      nav.append(btn);
+    }
+  }
+
+  const next = document.createElement("button");
+  next.type = "button";
+  next.textContent = "Next";
+  next.className = "pager-btn";
+  next.disabled = reportPage >= totalPages;
+  next.onclick = () => {
+    reportPage = Math.min(totalPages, reportPage + 1);
+    syncUrlParams({ reportPage });
+    renderReportView();
+  };
+  nav.append(next);
+
+  pager.append(nav);
+}
+
+const collapsedDailyMonths = new Set();
+
+function toggleDailyMonth(monthKey) {
+  if (collapsedDailyMonths.has(monthKey)) {
+    collapsedDailyMonths.delete(monthKey);
+  } else {
+    collapsedDailyMonths.add(monthKey);
+  }
+  renderReportView();
+}
+
+function groupDailyByMonth(dailyItems) {
+  const map = new Map();
+  for (const item of dailyItems) {
+    const monthKey = item.date.slice(0, 7);
+    if (!map.has(monthKey)) {
+      map.set(monthKey, { month: monthKey, amount: 0, days: [] });
+    }
+    const entry = map.get(monthKey);
+    entry.amount += item.amount;
+    entry.days.push(item);
+  }
+  return [...map.values()];
+}
+
+function renderReportView() {
+  const d = currentReport;
+  if (!d) return;
   const kind = activeReport;
   const chosen = [...reportBounds];
-  try {
-    const d = await getAll(...chosen);
-    if (
-      activePage !== "reports" ||
-      revision !== reportRevision ||
-      kind !== activeReport ||
-      chosen.join() !== reportBounds.join()
-    )
-      return;
-    $("reportHeading").textContent =
-      kind === "category"
-        ? "Spending by Category"
-        : kind === "daily"
-          ? "Daily Spending"
-          : "Monthly Spending";
-    $("reportDescription").textContent =
-      kind === "category"
-        ? "Categories and their share of spending."
-        : kind === "daily"
-          ? "Spending totals for each calendar date."
-          : "Spending totals for each calendar month.";
-    $("reportCount").textContent = d.transactionCount + " expenses";
-    $("reportSummaryTotal").textContent = money(d.total);
-    $("reportTotal").textContent = money(d.total);
-    $("reportPeriod").textContent =
-      chosen[0] && chosen[1]
-        ? fmt(chosen[0]) + " – " + fmt(chosen[1])
-        : "All recorded dates";
-    const groups =
-      kind === "category"
-        ? d.category.map((x) => [x.name, x.amount])
-        : kind === "daily"
-          ? d.daily.map((x) => [x.date, x.amount])
-          : d.monthly.map((x) => [x.month, x.amount]);
-    $("reportTableHead").innerHTML =
-      kind === "category"
-        ? '<tr><th>Category</th><th class="amount">Amount</th><th class="amount">Share</th></tr>'
-        : "<tr><th>" +
-          (kind === "daily" ? "Date" : "Month") +
-          '</th><th class="amount">Total Amount</th></tr>';
-    $("reportTableBody").innerHTML = groups.length
-      ? groups
-          .map(
-            ([key, value]) =>
-              "<tr><td>" +
-              (kind === "category"
-                ? badge(cat(key))
-                : escapeText(reportPeriodLabel(key, kind))) +
-              '</td><td class="amount">' +
-              money(value) +
-              "</td>" +
-              (kind === "category"
-                ? '<td class="amount">' +
-                  (d.total ? ((value / d.total) * 100).toFixed(1) : "0.0") +
-                  "%</td>"
-                : "") +
-              "</tr>",
-          )
-          .join("")
-      : '<tr><td colspan="3" class="empty">No expenses in the selected period.</td></tr>';
-    const reportVisual = document.querySelector(".report-visual");
-    reportVisual.classList.toggle(
-      "is-period",
-      kind !== "category" && groups.length > 0,
+
+  $("reportHeading").textContent =
+    kind === "category"
+      ? "Spending by Category"
+      : kind === "daily"
+        ? "Daily Spending"
+        : "Monthly Spending";
+  $("reportDescription").textContent =
+    kind === "category"
+      ? "Categories and their share of spending."
+      : kind === "daily"
+        ? "Daily spending grouped under collapsible month headers."
+        : "Spending totals for each calendar month.";
+
+  // Always compute summary totals, percentages, and charts from the COMPLETE filtered dataset
+  $("reportCount").textContent = d.transactionCount + " expenses";
+  $("reportSummaryTotal").textContent = money(d.total);
+  $("reportTotal").textContent = money(d.total);
+  $("reportPeriod").textContent =
+    chosen[0] && chosen[1]
+      ? fmt(chosen[0]) + " – " + fmt(chosen[1])
+      : "All recorded dates";
+
+  if (kind === "daily") {
+    const groupedMonths = groupDailyByMonth(d.daily);
+    const totalPages = Math.max(
+      1,
+      Math.ceil(groupedMonths.length / REPORT_PAGE_SIZE),
     );
+    if (reportPage > totalPages) reportPage = totalPages;
+    if (reportPage < 1) reportPage = 1;
+    if (activePage === "reports") {
+      syncUrlParams({ reportPage });
+    }
+
+    const startIdx = (reportPage - 1) * REPORT_PAGE_SIZE;
+    const pageMonths = groupedMonths.slice(
+      startIdx,
+      startIdx + REPORT_PAGE_SIZE,
+    );
+
+    $("reportTableHead").innerHTML =
+      '<tr><th>Month / Date</th><th class="amount">Total Amount</th></tr>';
+
+    if (!pageMonths.length) {
+      $("reportTableBody").innerHTML =
+        '<tr><td colspan="2" class="empty">No expenses in the selected period.</td></tr>';
+    } else {
+      const rowsHtml = [];
+      for (const m of pageMonths) {
+        const isOpen = !collapsedDailyMonths.has(m.month);
+        rowsHtml.push(
+          '<tr class="month-group-row' +
+            (isOpen ? "" : " is-collapsed") +
+            '" data-month-toggle="' +
+            escapeText(m.month) +
+            '" aria-expanded="' +
+            String(isOpen) +
+            '">' +
+            '<td><button type="button" class="month-toggle-btn">' +
+            '<span class="month-caret">' +
+            '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>' +
+            "</span>" +
+            "<span>" +
+            escapeText(reportPeriodLabel(m.month, "monthly")) +
+            "</span>" +
+            "</button></td>" +
+            '<td class="amount">' +
+            money(m.amount) +
+            "</td></tr>",
+        );
+        if (isOpen) {
+          for (const dayItem of m.days) {
+            rowsHtml.push(
+              '<tr class="month-child-row"><td>' +
+                escapeText(reportPeriodLabel(dayItem.date, "daily")) +
+                '</td><td class="amount">' +
+                money(dayItem.amount) +
+                "</td></tr>",
+            );
+          }
+        }
+      }
+      $("reportTableBody").innerHTML = rowsHtml.join("");
+      $("reportTableBody")
+        .querySelectorAll("[data-month-toggle]")
+        .forEach((tr) => {
+          tr.onclick = () => toggleDailyMonth(tr.dataset.monthToggle);
+        });
+    }
+
+    const reportVisual = document.querySelector(".report-visual");
+    const allDailyGroups = d.daily.map((x) => [x.date, x.amount]);
+    reportVisual.classList.toggle("is-period", allDailyGroups.length > 0);
     if (!d.transactionCount) {
       reportVisual.classList.add("report-is-empty");
       $("reportVisualization").innerHTML =
@@ -882,32 +1154,116 @@ async function loadReport() {
         icon("chart-pie") +
         "<strong>No expenses in the selected period</strong><p>Change the date range or record an expense to generate this report.</p></div>";
       document.querySelector(".report-visual .table-scroller").hidden = true;
+      renderReportPager(0, 0);
     } else {
-      document
-        .querySelector(".report-visual")
-        .classList.remove("report-is-empty");
+      reportVisual.classList.remove("report-is-empty");
       document.querySelector(".report-visual .table-scroller").hidden = false;
-      if (kind === "category") {
-        $("reportVisualization").innerHTML =
-          '<div id="reportDonut" class="donut"><div class="center"><strong>' +
-          compact(d.total) +
-          "</strong><span>Total spending</span></div></div>";
-        donut($("reportDonut"), groups, d.total);
-      } else {
-        $("reportVisualization").innerHTML = barChart(groups, kind);
-      }
+      $("reportVisualization").innerHTML = barChart(allDailyGroups, "daily");
+      renderReportPager(groupedMonths.length, totalPages);
     }
-    if (revision === reportRevision && activePage === "reports") {
-      $("reports").classList.remove("data-loading", "data-error");
+    return;
+  }
+
+  // Standard Category and untouched Monthly views
+  const fullGroups =
+    kind === "category"
+      ? d.category.map((x) => [x.name, x.amount])
+      : d.monthly.map((x) => [x.month, x.amount]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(fullGroups.length / REPORT_PAGE_SIZE),
+  );
+  if (reportPage > totalPages) reportPage = totalPages;
+  if (reportPage < 1) reportPage = 1;
+  if (activePage === "reports") {
+    syncUrlParams({ reportPage });
+  }
+
+  const startIdx = (reportPage - 1) * REPORT_PAGE_SIZE;
+  const pageGroups = fullGroups.slice(startIdx, startIdx + REPORT_PAGE_SIZE);
+
+  $("reportTableHead").innerHTML =
+    kind === "category"
+      ? '<tr><th>Category</th><th class="amount">Amount</th><th class="amount">Share</th></tr>'
+      : '<tr><th>Month</th><th class="amount">Total Amount</th></tr>';
+
+  $("reportTableBody").innerHTML = pageGroups.length
+    ? pageGroups
+        .map(
+          ([key, value]) =>
+            "<tr><td>" +
+            (kind === "category"
+              ? badge(cat(key))
+              : escapeText(reportPeriodLabel(key, kind))) +
+            '</td><td class="amount">' +
+            money(value) +
+            "</td>" +
+            (kind === "category"
+              ? '<td class="amount">' +
+                (d.total ? ((value / d.total) * 100).toFixed(1) : "0.0") +
+                "%</td>"
+              : "") +
+            "</tr>",
+        )
+        .join("")
+    : '<tr><td colspan="3" class="empty">No expenses in the selected period.</td></tr>';
+
+  const reportVisual = document.querySelector(".report-visual");
+  reportVisual.classList.toggle(
+    "is-period",
+    kind !== "category" && fullGroups.length > 0,
+  );
+  if (!d.transactionCount) {
+    reportVisual.classList.add("report-is-empty");
+    $("reportVisualization").innerHTML =
+      '<div class="empty-state report-empty">' +
+      icon("chart-pie") +
+      "<strong>No expenses in the selected period</strong><p>Change the date range or record an expense to generate this report.</p></div>";
+    document.querySelector(".report-visual .table-scroller").hidden = true;
+    renderReportPager(0, 0);
+  } else {
+    reportVisual.classList.remove("report-is-empty");
+    document.querySelector(".report-visual .table-scroller").hidden = false;
+    if (kind === "category") {
+      $("reportVisualization").innerHTML =
+        '<div id="reportDonut" class="donut"><div class="center"><strong>' +
+        compact(d.total) +
+        "</strong><span>Total spending</span></div></div>";
+      donut($("reportDonut"), fullGroups, d.total);
+    } else {
+      $("reportVisualization").innerHTML = barChart(fullGroups, kind);
     }
+    renderReportPager(fullGroups.length, totalPages);
+  }
+}
+
+let reportRevision = 0;
+async function loadReport() {
+  const revision = ++reportRevision;
+  // Clear full-page cover immediately so filters/tabs remain interactive during partial refresh
+  $("reports").classList.remove("data-loading", "data-error");
+  setReportPartialLoading(true);
+  const chosen = [...reportBounds];
+  try {
+    const d = await getAll(...chosen);
+    if (
+      activePage !== "reports" ||
+      revision !== reportRevision ||
+      chosen.join() !== reportBounds.join()
+    )
+      return;
+    currentReport = d;
+    setReportPartialLoading(false);
+    renderReportView();
   } catch (e) {
     if (revision === reportRevision && activePage === "reports") {
-      $("reports").classList.remove("data-loading");
-      $("reports").classList.add("data-error");
+      setReportPartialLoading(false);
       notify(e.message);
     }
   }
 }
+
 function setPreset(which) {
   const now = today();
   let from = "",
@@ -924,41 +1280,66 @@ function setPreset(which) {
   }
   reportBounds = [from, to];
   activePreset = which;
+  reportPage = 1;
+  syncUrlParams({ reportPage: 1 });
   saveReportSelection();
   $("reportStart").value = from;
   $("reportEnd").value = to;
+  syncReportDateConstraints();
   document
     .querySelectorAll("[data-preset]")
     .forEach((b) => b.classList.toggle("active", b.dataset.preset === which));
   clearMessage("dateError");
   loadReport();
 }
+
 document
   .querySelectorAll("[data-preset]")
   .forEach((b) => (b.onclick = () => setPreset(b.dataset.preset)));
+
 document.querySelectorAll("[data-report]").forEach(
   (b) =>
     (b.onclick = () => {
       activeReport = b.dataset.report;
+      reportPage = 1;
+      syncUrlParams({ reportPage: 1 });
       saveReportSelection();
       document.querySelectorAll("[data-report]").forEach((x) => {
         x.classList.toggle("active", x === b);
         x.setAttribute("aria-selected", String(x === b));
       });
-      loadReport();
+      if (currentReport) renderReportView();
+      else loadReport();
     }),
 );
+
+$("reportStart").addEventListener("change", () => {
+  syncReportDateConstraints();
+  clearMessage("dateError");
+});
+$("reportEnd").addEventListener("change", () => {
+  syncReportDateConstraints();
+  clearMessage("dateError");
+});
+
 $("applyDates").onclick = () => {
   const s = $("reportStart").value,
-    e = $("reportEnd").value;
-  if (!s || !e || s > e)
+    e = $("reportEnd").value,
+    maxDate = today();
+  if (!s || !e || !isValidDateValue(s) || !isValidDateValue(e))
     return failMessage(
       "Please choose a valid start and end date.",
       "dateError",
     );
+  if (s > maxDate || e > maxDate)
+    return failMessage("Report dates cannot be in the future.", "dateError");
+  if (s > e)
+    return failMessage("Start date cannot be after end date.", "dateError");
   clearMessage("dateError");
   reportBounds = [s, e];
   activePreset = "custom";
+  reportPage = 1;
+  syncUrlParams({ reportPage: 1 });
   saveReportSelection();
   document
     .querySelectorAll("[data-preset]")
@@ -974,6 +1355,15 @@ function hideModal(id) {
   $(id).classList.remove("open");
   document.body.style.overflow = "";
 }
+$("modalAmount").addEventListener("keydown", (ev) => {
+  if (["-", "+", ".", ",", "e", "E"].includes(ev.key)) {
+    ev.preventDefault();
+  }
+});
+$("modalAmount").addEventListener("input", () => {
+  $("modalAmount").value = $("modalAmount").value.replace(/[^\d]/g, "");
+});
+
 function openExpense(id = null) {
   const e = currentExpenses.find((x) => x.id === id);
   if (id && !e) {
@@ -983,12 +1373,14 @@ function openExpense(id = null) {
   editId = id;
   $("expenseForm").reset();
   clearMessage("modalError");
+  const maxDate = today();
   $("modalHeading").textContent = e ? "Edit Expense" : "Add Expense";
   $("modalSubmitLabel").textContent = e ? "Save Changes" : "Save Expense";
-  $("modalDate").value = e?.date || today();
+  $("modalDate").max = maxDate;
+  $("modalDate").value = e?.date || maxDate;
   $("modalCategory").value = e?.category || "food";
   $("modalDesc").value = e?.description || "";
-  $("modalAmount").value = e ? (e.amount / 100).toFixed(2) : "";
+  $("modalAmount").value = e ? String(Math.round(e.amount / 100)) : "";
   showModal("expenseModal");
   $("modalDesc").focus();
 }
@@ -1008,9 +1400,12 @@ $("expenseForm").onsubmit = async (ev) => {
   ev.preventDefault();
   if (busy) return;
   const amount = $("modalAmount").value.trim();
-  if (!/^\d+(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0)
-    return failMessage("Enter a positive amount with up to two decimals.");
-  const cents = Math.round(Number(amount) * 100);
+  if (!/^[1-9]\d*$/.test(amount))
+    return failMessage(
+      "Enter a positive whole peso amount (no decimals or minus signs).",
+    );
+  const pesos = Number(amount);
+  const cents = pesos * 100;
   if (!Number.isSafeInteger(cents) || cents > 9999999900)
     return failMessage("Amount is too large.");
   const payload = {
@@ -1021,6 +1416,8 @@ $("expenseForm").onsubmit = async (ev) => {
   };
   if (!payload.date || !payload.description)
     return failMessage("Please fill in all fields.");
+  if (payload.date > today())
+    return failMessage("Expense date cannot be in the future.");
   clearMessage("modalError");
   setLoading(true);
   try {
@@ -1096,6 +1493,7 @@ async function refreshVisible() {
 // Ensure the initial browser cookie exists BEFORE concurrent expense/report requests.
 $("reportStart").value = reportBounds[0];
 $("reportEnd").value = reportBounds[1];
+syncReportDateConstraints();
 document.querySelectorAll("[data-preset]").forEach((button) => {
   button.classList.toggle("active", button.dataset.preset === activePreset);
 });
